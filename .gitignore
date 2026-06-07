@@ -1,0 +1,19 @@
+# credentials — never commit the actual .env
+../.env
+.env
+
+# virtualenv
+.venv/
+
+# python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# planning / handoff docs — internal notes with network & credential details
+PLAN.md
+HANDOFF.md
+
+# local Claude Code session settings
+.claude/
+presets.yaml
