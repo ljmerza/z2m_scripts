@@ -236,6 +236,38 @@ events when replacing a device.
 
 ---
 
+### `z2m_control.py` — live on/off/dim/color control
+
+Publishes to `<base>/<name>/set`, so the same command drives an individual device **or**
+a group friendly-name. Non-light devices (switches, plugs) honor `state` and ignore
+brightness/color. Targets are validated against the live inventory first — an unknown
+name is skipped (use `--force` to send anyway). Every verb accepts `--transition SEC`.
+
+```bash
+.venv/bin/python z2m_control.py on     "Kitchen"                  # device or group
+.venv/bin/python z2m_control.py off    "Office Lamp" "Desk Light" # multiple targets
+.venv/bin/python z2m_control.py toggle "Kitchen"
+.venv/bin/python z2m_control.py dim    "Kitchen" 50               # brightness percent 0-100
+.venv/bin/python z2m_control.py dim    "Kitchen" 50 --transition 2
+.venv/bin/python z2m_control.py temp   "Kitchen" 350             # color temperature, mireds
+.venv/bin/python z2m_control.py color  "Office Lamp" --hex "#ff8800"
+.venv/bin/python z2m_control.py color  "Office Lamp" --rgb 255 136 0   # converted to hex client-side
+.venv/bin/python z2m_control.py color  "Office Lamp" --xy 0.4 0.4
+.venv/bin/python z2m_control.py set    "Kitchen" --raw '{"state":"ON","brightness":200}'
+.venv/bin/python z2m_control.py --dry-run on "Kitchen"           # print payload, don't connect
+.venv/bin/python z2m_control.py --json on "Kitchen"             # machine-readable result
+```
+
+Notes:
+- `dim` is percent 0-100, mapped to z2m's native 0-254 internally; setting a non-zero
+  brightness turns most bulbs on. For the raw 0-254 scale use `set --raw`.
+- `--rgb` is converted to hex in Python before publishing, so only `hex`/`x`/`y` color
+  forms are ever sent to z2m.
+- `set --raw` is the escape hatch for any attribute z2m supports (`color_temp_startup`,
+  `effect`, scenes, etc.).
+
+---
+
 ## Presets (`presets.yaml`)
 
 Presets describe your room layout: which dimmers, which lights, and optionally a group.

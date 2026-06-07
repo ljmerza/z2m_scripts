@@ -107,6 +107,20 @@ Removes a device, waits for it to rejoin, renames it, and optionally re-adds it 
     --preset kitchen
 ```
 
+### `z2m_control.py` — live on/off/dim/color control
+
+Publishes to `<base>/<name>/set` for a device **or** a group friendly-name (same topic). Reuses `Z2M` + `resolve_config` from `z2mbind.py`; targets are validated against live inventory (`--force` to bypass). Brightness is percent 0-100 (mapped to z2m's 0-254). `--rgb` is converted to hex client-side, so only `hex`/`x`/`y` color forms reach z2m. Every verb takes `--transition SEC`; `--dry-run` prints the payload without connecting.
+
+```bash
+.venv/bin/python z2m_control.py on "Kitchen"
+.venv/bin/python z2m_control.py off "Office Lamp" "Desk Light"
+.venv/bin/python z2m_control.py toggle "Kitchen"
+.venv/bin/python z2m_control.py dim "Kitchen" 50              # percent
+.venv/bin/python z2m_control.py temp "Kitchen" 350           # mireds
+.venv/bin/python z2m_control.py color "Office Lamp" --hex "#ff8800"   # or --rgb R G B / --xy X Y
+.venv/bin/python z2m_control.py set "Kitchen" --raw '{"state":"ON","brightness":200}'
+```
+
 ## Presets (`presets.yaml`)
 
 The `kitchen` preset binds 3 dimmers to 6 ceiling lights via the "Kitchen" group. The `group` field in a preset means `preset` defaults to group mode.
