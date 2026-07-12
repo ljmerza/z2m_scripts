@@ -10,6 +10,40 @@ Scripts for managing Zigbee device bindings and group membership via Zigbee2MQTT
 
 Broker credentials are read from `../.env` (`MQTT_HOST`, `MQTT_USER`, `MQTT_PASSWORD`). Default broker: `192.168.1.76:1883`, base topic: `zigbee2mqtt2`. See `.env.example` for the expected format — copy it to `../.env` and fill in your values.
 
+## Infrastructure
+
+Zigbee2MQTT itself runs in a Docker container on the home server; these scripts do **not** exec into it — they connect to the MQTT broker over the LAN, so they can be run from any machine on the network (not just the Docker host).
+
+| Component | Detail |
+|-----------|--------|
+| z2m container | `zigbee` (image `koenkk/zigbee2mqtt:latest`) |
+| Docker host | `192.168.1.186` — z2m web UI at `http://192.168.1.186:8084` |
+| z2m data volume | `/home/cubxi/docker/volumes/zigbee` → `/app/data` on the host (holds `configuration.yaml`, `database.db`) |
+| MQTT broker | `192.168.1.76:1883` (z2m's `mqtt.server`; base topic `zigbee2mqtt2`) — **this is what the scripts connect to** |
+
+Always use the broker's LAN IP (`192.168.1.76`), never `localhost` or a Docker service name — using the host IP is what lets the scripts run from anywhere on the network. Override per run with `--host` / `--port` / `--user` / `--password` if the broker moves.
+
+MQTT-based operation works from any machine. The DB fallback (`--force-db`) needs local file access to the z2m data volume, so it only works on the Docker host. **Note:** the code looks for the DB at `<repo>/../volumes/zigbee/database.db` (`z2mbind.py:224`, i.e. `/home/cubxi/docker/projects/volumes/zigbee/…`), but the real volume is `/home/cubxi/docker/volumes/zigbee` — one level up — so `--force-db` currently won't find it from this repo location without a symlink or path fix.
+
+## Docs
+
+`docs/inovelli/README.md` — full configuration reference for the **Inovelli Blue Series
+Zigbee** devices on this network: every parameter (number ↔ z2m property name, range,
+default, function), the LED bar / notification model, LED-effect MQTT payloads, and a live
+config snapshot of each device. Covers **only the models actually present here** (see below);
+regenerate the snapshots by subscribing to the retained state topic if devices change.
+
+### Supported / present Inovelli devices
+
+| Model | Product | Friendly name | IEEE | Endpoints |
+|-------|---------|---------------|------|-----------|
+| **VZM31-SN** | Blue Series 2-1 Switch / Dimmer | Kitchen Sink Switch | `0x5c3aa2fffe31fa81` | ep1 load; ep2/ep3 scene+bind sources |
+| **VZM36** | Blue Series Fan/Light Canopy Module | Guest Bedroom Ceiling | `0x0c2a6ffffef2a0a5` | ep1 light (`_1`), ep2 fan (`_2`) |
+
+The **VZM31-SN** (Kitchen Sink Switch) runs in Dimmer + Smart Bulb Mode (Hue recipe: bind
+from ep2 — see repo memory *inovelli-smart-bulb-recipe*). The **VZM36** drives a real ceiling
+fan + dimmable light directly; its z2m properties carry a `_1` (light) / `_2` (fan) suffix.
+
 ## Scripts
 
 ### `z2mbind.py` — core binding tool
@@ -93,9 +127,11 @@ Fires a bind the instant a device joins/announces. Use when pairing a new/replac
 # then immediately pair the device in z2m
 ```
 
-### `z2m_rejoin.py` — remove and re-pair a device
+### `z2m_rejoin.py` — remove and re-pair a device (device reset)
 
-Removes a device, waits for it to rejoin, renames it, and optionally re-adds it to groups. Use when replacing a dead bulb.
+Removes a device, enables permit-join, waits for it to rejoin (power-cycle it when prompted), renames it back, and optionally re-adds it to groups — effectively a full reset of the device. Use when replacing a dead bulb or re-pairing a flaky one.
+
+Accepts **multiple devices**, processed one at a time: each is removed, rejoined, renamed, and regrouped before the next begins (so you power-cycle one device at a time). A device that fails or times out is logged and skipped; the run continues and prints an `OK/FAIL` summary at the end (exit 1 if any failed). `--rename` is single-device only — with multiple devices each keeps its original name.
 
 ```bash
 .venv/bin/python z2m_rejoin.py "Kitchen Ceiling Middle" \
@@ -104,6 +140,9 @@ Removes a device, waits for it to rejoin, renames it, and optionally re-adds it 
 # or use --preset to look up groups automatically from presets.yaml:
 .venv/bin/python z2m_rejoin.py "Kitchen Ceiling Middle" \
     --rename "Kitchen Ceiling Middle" \
+    --preset kitchen
+# reset several devices in one run (each keeps its own name, regrouped via preset):
+.venv/bin/python z2m_rejoin.py "Kitchen Ceiling Middle" "Kitchen Ceiling Sink" \
     --preset kitchen
 ```
 
